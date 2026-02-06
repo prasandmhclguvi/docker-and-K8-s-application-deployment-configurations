@@ -1,0 +1,232 @@
+DEPLOYING A SIMPLE WEB APPLICATION THROUGH DOCKER / K8’S USING HELM
+
+
+Update your existing package list and install necessary packages to allow apt to use a repository over HTTPS:
+sudo apt-get update
+sudo apt-get install ca-certificates curl gnupg
+Add Docker's official GPG key:
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+
+
+
+Add the Docker repository to your APT sources:
+echo \ "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \ $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+Update the package list again with the new Docker repository:
+sudo apt-get update
+Install the latest version of Docker Engine, CLI, containerd, and Compose plugin:										sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+Verify the installation by checking the Docker version and status:
+docker --version
+sudo systemctl status docker
+The service should be active (running).
+Run a test container to confirm everything is working correctly:
+sudo docker run hello-world
+Pull the Apache Tomcat image from Docker Hub.
+
+This command downloads the official Tomcat image with the latest tag (version) to your local machine.
+docker pull tomcat:latest
+Verify that the image was successfully downloaded.
+You can list your local Docker images to confirm the download.
+docker images
+Run the Tomcat image as a container.								This command creates and starts a container in the background, mapping a port on your host machine to the container's exposed port (8080).
+docker run -d -p 8888:8080 --name tomcat_container tomcat:latest
+
+
+Verify that the container is running.
+Use this command to list all running containers.
+docker ps
+Access Apache Tomcat in your web browser.
+Open your web browser and navigate to http://localhost:8888 (or use the host port you specified in step 3). You should see the default Tomcat welcome page. 
+Stop the container:
+docker stop tomcat_container
+Start a stopped container:
+docker start tomcat_container
+View container logs:
+docker logs tomcat_container
+Remove the container (after stopping):
+docker container rm tomcat_container
+Remove the image (after removing all related containers):
+docker rmi tomcat:latest
+
+
+Basic Dockerfile for Apache Tomcat
+# Use official Apache Tomcat image with OpenJDK
+FROM tomcat:9.0-jdk17-temurin
+
+# Remove default web applications (optional but recommended)
+RUN rm -rf /usr/local/tomcat/webapps/*
+
+# Copy your application WAR file into Tomcat
+COPY app.war /usr/local/tomcat/webapps/ROOT.war
+
+# Expose Tomcat default port
+EXPOSE 8080
+
+# Start Tomcat
+CMD ["catalina.sh", "run"]
+
+
+
+Build image:
+docker build -t tomcat-app .
+
+
+Run container:
+docker run -d -p 8080:8080 --name tomcat-container tomcat-app
+Access:
+http://<server-ip>:8080
+
+
+
+
+
+
+
+
+Multi-Stage Dockerfile – Node.js Application (Build → Production)
+# ============================
+# Stage 1: Build stage
+# ============================
+FROM node:20-alpine AS build
+
+WORKDIR /app
+
+# Copy package files first for caching
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy source code and build
+COPY . .
+RUN npm run build
+
+# ============================
+# Stage 2: Runtime stage
+# ============================
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copy only production dependencies
+COPY package*.json ./
+RUN npm ci --only=production
+
+# Copy build output from build stage
+COPY --from=build /app/dist ./dist
+
+# Expose application port
+EXPOSE 3000
+
+# Start application
+CMD ["node", "dist/index.js"]
+
+
+
+Build and Run
+docker build -t node-multistage-app .
+docker run -d -p 3000:3000 node-multistage-app
+Directory Structure:
+
+tomcat-compose/
+├── docker-compose.yml
+└── app.war
+
+
+
+Docker Compose with Build (Dockerfile + Compose)
+
+version: "3.9"
+
+services:
+  tomcat:
+    image: tomcat:9.0-jdk17-temurin
+    container_name: tomcat_custom
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./conf/server.xml:/usr/local/tomcat/conf/server.xml
+      - ./conf/tomcat-users.xml:/usr/local/tomcat/conf/tomcat-users.xml
+      - ./app.war:/usr/local/tomcat/webapps/ROOT.war
+    restart: always
+
+
+
+ Docker Compose File – Application with Database
+version: "3.9"
+
+services:
+  app:
+    image: python:3.15.0a5-slim-trixie
+    container_name: python application
+    ports:
+      - "7000:7000"
+    depends_on:
+      - db
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: appdb
+      DB_USER: appuser
+      DB_PASSWORD: apppass
+    networks:
+      - app-network
+
+  db:
+    image: mysql:8.0
+    container_name: mysql_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: appdb
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppass
+    volumes:
+      - db_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  db_data:
+
+
+
+docker compose up           -      Create and start containers
+docker compose up -d       -       Start containers in detached mode
+docker compose down        -       Stop and remove containers, networks
+docker compose down -v        -    Remove containers, networks, and volumes
+docker compose start         -     Start existing containers
+docker compose stop         -      Stop running containers
+docker compose restart        -    Restart services
+docker compose build       -       Build images
+docker compose pull         -      Pull service images
+docker compose push        -      Push images to registry
+Status & Monitoring Commands
+docker compose ps          -      List containers
+docker compose top        -        Display running processes
+docker compose logs      -        View logs
+docker compose events         -     Real-time events
+Execution & Debugging:
+docker compose exec <service> sh     -   Execute command inside container
+docker compose run <service> <cmd>   -   Run one-off command
+docker compose pause          -       Pause services
+docker compose unpause         -       Unpause services
+docker compose kill          -        Force stop containers
+docker compose config      -      Validate and view merged config
+docker compose convert     -     Convert to canonical format
+docker compose ls         -      List compose projects
+docker compose version    -      Show compose version
+docker compose rm      -          Remove stopped containers
+
+
+
+
+
